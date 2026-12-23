@@ -1,31 +1,31 @@
-# Fjord ♟
+# Fjord Chess Engine
 
-**En sjakkmotor utviklet fra en materialmodell i NumPy til et residualnettverk med 96 137 trenbare parametere, taktisk søk og UCI.**
+Fjord is a playable Python chess engine that combines a **96,137-parameter residual network** with alpha–beta search. It learns to evaluate positions from Stockfish and chooses moves by searching the game tree. The trained weights ship with the project.
 
-[Spill i Colab](Fjord_Spill.ipynb) · [Installasjon](docs/BRUK.md) · [Motor](fjord.py) · [Trening](tren.py) · [Turnering](turnering.py) · [Partier](resultater/)
+[Play in a notebook](Fjord_Spill.ipynb) · [Quick start](#quick-start) · [Engine source](fjord.py) · [Mathematics](#mathematical-guide) · [Game records](resultater/)
 
-## Hvorfor taper hvit dronningen?
+## Can three extra evaluations save a queen?
 
-![Hvit kan slå bonden på g7 med dronningen, men løperen på f8 dekker feltet.](docs/dronningfellen.svg)
+![White can capture on g7 with the queen. The black bishop on f8 guards g7.](docs/dronningfellen.svg)
 
-Etter `8. Qxg7` gir nettverket hvit **+0,7696**. Svart har svaret `8...Bxg7`. Ett halvtrekk senere er vurderingen **−0,4779**. I begge tilfellene er fortegnet sett fra hvit. Nettverket har de samme vektene gjennom hele forsøket.
+White to move. The network scores `8. Qxg7` at **+0.7696** for White. After `8...Bxg7` the score drops to **−0.4779**. Both scores come from the same network. The difference is where the search stops.
 
-Hvor mye må vi regne for å oppdage feilen? Kjør [eksempel.py](eksempel.py) med standardvektene. Dybde er antall ordinære halvtrekk fra roten. Q1 tillater i tillegg ett frivillig taktisk trekk og svar på sjakk.
-
-| Søk | Valgt trekk | Verdi ved roten | Nettverkskall |
+| Search | Move chosen | Root score | Network calls |
 |---|---|---:|---:|
-| Dybde 1 | Qxg7 | +0,7696 | 43 |
-| Dybde 1 med Q1 | Qxa7 | +0,5601 | 46 |
-| Dybde 2 | Be3 | +0,6201 | 157 |
-| Dybde 3 | Ng4 | +0,6962 | 1 444 |
+| Depth 1 | Qxg7 | +0.7696 | 43 |
+| Depth 1 with Q1 | Qxa7 | +0.5601 | 46 |
+| Depth 2 | Be3 | +0.6201 | 157 |
+| Depth 3 | Ng4 | +0.6962 | 1,444 |
 
-Tre ekstra kall var nok til å unngå fellen i dette eksemplet. Verdiene i tabellen gjelder trekket hver metode valgte. De måler forventet evaluering under ulike søkeregler og kan ikke leses som vinnersannsynligheter.
+Depth counts half-moves, or *plies*. Q1 extends the search by one optional capture or promotion and allows legal replies to checks. In this position, three additional network calls were enough to avoid the trap. Each row reports the score of the move that search selected. Scores are evaluations, not win probabilities.
 
-## Kjør prosjektet
+**What the experiments show.** Training on Stockfish scores reduced validation error against Stockfish by 24.2% compared with training on game outcomes. In a separate [search experiment](#tournaments-and-statistics), Q1 won all 12 fixed-depth games and all four timed games against the same model without tactical extensions. The small opening set limits what we can conclude about playing strength.
 
-**Uten lokal installasjon.** Last ned [Fjord_Spill.ipynb](Fjord_Spill.ipynb), åpne den i Google Colab og kjør alle cellene. Modellvektene er innebygd. Skriv `e2e4` i feltet over brettet. Velg reservefeltet i del 4 hvis kontrollene mangler.
+## Quick start
 
-**Lokalt.** Fra repoets rot med Python 3.12 i et virtuelt miljø kan du kjøre følgende. Se [Windows og Linux](docs/BRUK.md) for oppsett.
+**Play in Colab.** Download [Fjord_Spill.ipynb](Fjord_Spill.ipynb), open it in Google Colab and run all cells. Enter `e2e4` in **Ditt trekk** and click **Spill trekk**. If the controls are missing, use the fallback cell in section 4. The notebook includes the weights. Its controls and the original teaching notebooks are in Norwegian.
+
+**Run locally.** From the repository root, use a Python 3.12 virtual environment. See [setup instructions](docs/USAGE.md) for Windows, macOS and Linux.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -34,130 +34,128 @@ python eksempel.py
 python spill.py --tid 1
 ```
 
-| Jeg vil … | Kommando |
+| Task | Command |
 |---|---|
-| prøve NumPy-utledningene | `python grunnlag.py` |
-| starte UCI-prosessen | `python fjord.py` |
-| teste treningsløkken | `python tren.py --prove` |
-| trene begge modeller | `python tren.py --epoker 8` |
-| spille seks åpningspar | `python turnering.py --par 6 --dybde 1` |
-| gi begge 250 ms per trekk | `python turnering.py --par 12 --tid 0.25` |
-| analysere lagrede resultater | `python statistikk.py resultater/dybde1/partier.csv` |
+| Run the NumPy exercises | `python grunnlag.py` |
+| Start the UCI engine | `python fjord.py` |
+| Smoke-test training | `python tren.py --prove` |
+| Train both models | `python tren.py --epoker 8` |
+| Play six opening pairs | `python turnering.py --par 6 --dybde 1` |
+| Allow 250 ms per move | `python turnering.py --par 12 --tid 0.25` |
+| Analyse recorded games | `python statistikk.py resultater/dybde1/partier.csv` |
 
-## Leseguide
+## Mathematical guide
 
-1. [Stillinger og informasjon](#stillinger-og-informasjon)
-2. [Fra materiale til regresjon](#fra-materiale-til-regresjon)
-3. [Derivasjon og trening](#derivasjon-og-trening)
-4. [Konvolusjon og residualnett](#konvolusjon-og-residualnett)
-5. [Data og validering](#data-og-validering)
-6. [Negamax og beskjæring](#negamax-og-beskjæring)
-7. [Gjenbruk og taktisk søk](#gjenbruk-og-taktisk-søk)
-8. [Tidsstyring og optimering](#tidsstyring-og-optimering)
-9. [Turnering og statistikk](#turnering-og-statistikk)
-10. [Kodekart og begrensninger](#kodekart-og-begrensninger)
+Start with the five numbers used to count material, then follow how the model learns, searches and manages its clock. The [code map](#code-map-and-limitations) links the derivations to the original notebooks.
 
-## Stillinger og informasjon
+| Question | Sections |
+|---|---|
+| What can the model learn from a position? | [Representation](#positions-and-information) · [Regression](#from-material-to-regression) |
+| How does training work? | [Gradients](#differentiation-and-training) · [Residual CNN](#convolutions-and-residual-networks) · [Validation](#data-and-validation) |
+| How does the engine choose a move? | [Negamax](#negamax-and-pruning) · [Caching and tactics](#caching-and-tactical-search) · [Time management](#time-management-and-optimisation) |
+| How strong is it? | [Tournaments and statistics](#tournaments-and-statistics) |
 
-En stilling $s$ omfatter brikker, trekkrett og regeltilstand. Vi bruker $N$ eksempler som rader, $d$ egenskaper og kolonnevektorer for prediksjoner. I søk betyr $d$ gjenværende dybde. Et halvtrekk er ett trekk av én spiller.
+## Positions and information
 
-### Fra fem differanser til 18 kanaler
+A position $s$ includes piece placement, the side to move and the state needed to apply the rules. In the learning examples, observations are rows, $N$ is the sample size and $d$ is the number of features. In the search sections, $d$ denotes remaining depth.
 
-Materialvektoren $m(s)$ teller hvite minus svarte bønder, springere, løpere, tårn og dronninger. En enkel modell er
+### From five material differences to 18 planes
+
+Let $m(s)$ count White's pieces minus Black's in the order pawn, knight, bishop, rook and queen. The simplest evaluator is
 
 $$
 M(s)=m(s)^\top w,\qquad w=(1,3,3,5,9)^\top.
 $$
 
-En ekstra hvit dronning gir $+9$. Kongene håndteres gjennom reglene. Skal vi oppdage en gaffel eller binding, trenger vi også plasseringene.
+An extra white queen adds nine points. The rules handle kings separately. To recognise a pin or a fork we also need the squares the pieces occupy.
 
-| Kanal i `board_to_tensor` | Betydning | Koding |
+| Plane in `board_to_tensor` | Meaning | Encoding |
 |---|---|---|
-| 0–5 | Hvite brikker, i rekkefølgen P N B R Q K | 1 på brikkens felt |
-| 6–11 | Svarte brikker i samme rekkefølge | 1 på brikkens felt |
-| 12 | Hvit i trekket | 64 like biter |
-| 13–16 | Kort og lang rokaderett, hvit så svart | 64 like biter per rett |
-| 17 | En passant-målfelt | Høyst én ener |
+| 0–5 | White P, N, B, R, Q, K | One on each occupied square of that type |
+| 6–11 | Black pieces in the same order | Same convention |
+| 12 | White to move | 64 identical bits |
+| 13–16 | White kingside, White queenside, Black kingside, Black queenside castling rights | 64 identical bits per right |
+| 17 | En passant target | At most one active square |
 
-For brikketype $t\in\{1,\ldots,6\}$ og hvitindikator $u$ er kanalen $t-1+6(1-u)$. Med nullbaserte koordinater er raden $7-\mathrm{rank}$ og kolonnen $\mathrm{file}$. Etter `e4` flyttes en ener i kanal 0 fra $(6,4)$ til $(4,4)$. Kanal 12 nullstilles, og e3 markeres i kanal 17 selv om svart ikke kan slå en passant.
+For piece type $t$ from 1 to 6 and White indicator $u$, the channel index is $t-1+6(1-u)$. With zero-based coordinates, the row is $7-\mathrm{rank}$ and the column is $\mathrm{file}$. After `e4` the pawn moves from $(6,4)$ to $(4,4)$ on plane 0. Plane 12 clears and plane 17 marks e3, even when Black has no legal en passant capture.
 
-For én tensor $X$ er $\sum_{c=0}^{11}X_{cij}\leq1$ på hvert felt. Summen over brikkekanalene er 32 i startstillingen. De øvrige kanalene skal holdes utenfor brikketellingen.
+For one tensor $X$, each square satisfies $\sum_{c=0}^{11}X_{cij}\leq 1$. The first 12 planes sum to 32 in the starting position. The following check also recovers the five material differences.
 
 ```python
 assert np.all(X[:12].sum(axis=0) <= 1)
 m = (X[:5].astype(float) - X[6:11]).sum(axis=(1, 2))
 ```
 
-Konverter før subtraksjon for å unngå at negative differanser slår rundt i `uint8`. En batch med 256 brett har form $(256,18,8,8)$ og krever 1,125 MiB som `float32`. Utflating bevarer batchaksen og gir 1 152 tall per brett, mot 768 med bare brikkekanaler.
+Cast before subtracting to prevent unsigned integer wraparound. A batch of 256 boards has shape $(256,18,8,8)$ and occupies 1.125 MiB as `float32`. Flattening each position preserves the batch axis and produces 1,152 features, compared with 768 for piece planes alone.
 
-### Hva kan aldri læres fra materiale alene?
+### What information does material discard?
 
-Anta at to stillinger har samme materialvektor og fasit $+1$ og $-1$ med lik sannsynlighet. En deterministisk modell må gi samme svar $a$ på begge. Derfor blir
-
-$$
-\tfrac12(a-1)^2+\tfrac12(a+1)^2=a^2+1\geq1.
-$$
-
-Dette er et eksempel på Bayes-risiko. Skriv $Z=\phi(S)$ og $\mu(Z)=\mathbb E[Y\mid Z]$. Utvid kvadratet rundt $\mu$. Kryssleddet forsvinner fordi den betingede forventningen til residualen er null.
+Suppose two equally likely positions share the same material vector but have targets $+1$ and $-1$. A deterministic evaluator must give them the same score $a$. Its mean squared error satisfies
 
 $$
-\mathbb E[(Y-f(Z))^2]=\mathbb E[\operatorname{Var}(Y\mid Z)]+\mathbb E[(\mu(Z)-f(Z))^2].
+\tfrac{1}{2}(a-1)^2+\tfrac{1}{2}(a+1)^2=a^2+1\geq1.
 $$
 
-Materialet $M_0=m(S)$ er en funksjon av hele tensoren $X$. Loven om total varians gir da
+This is a simple case of Bayes risk. Let $Z=\phi(S)$ be a representation and $\mu(Z)=\mathbb{E}[Y\mid Z]$. Expand the square around $\mu$. The cross term vanishes because the conditional mean of the residual is zero.
 
 $$
-R^*(M_0)-R^*(X)=\mathbb E[\operatorname{Var}(\mathbb E[Y\mid X]\mid M_0)]\geq0.
+\mathbb{E}[(Y-f(Z))^2]=\mathbb{E}[\mathrm{Var}(Y\mid Z)]+\mathbb{E}[(\mu(Z)-f(Z))^2].
 $$
 
-Ulikheten er streng hvis den indre betingede forventningen varierer med positiv sannsynlighet innen en materialgruppe. Mer informasjon kan senke optimal risiko. Med endelig treningsmengde kan en større modell likevel generalisere dårligere. Gruppevis MSE beregnet med samme data til tilpasning og evaluering er optimistisk, særlig når mange grupper bare har ett eksempel.
-
-## Fra materiale til regresjon
-
-I [grunnlag.py](grunnlag.py) lager vi syntetiske materialdifferanser og prøver å finne tilbake til kjente vekter. Her er $X$ designmatrisen. Vi bruker skala $c=10$ i øvelsen.
+Material $M_0=m(S)$ is a deterministic function of the board tensor $X$. Applying the law of total variance gives
 
 $$
-Z=Xw+b,\qquad A=\tanh(Z/c),\qquad L=\frac1N\lVert A-Y\rVert_2^2.
+R^*(M_0)-R^*(X)=\mathbb{E}[\mathrm{Var}(\mathbb{E}[Y\mid X]\mid M_0)]\geq0.
 $$
 
-Positiv $b$ flytter vurderingen i hvits favør. I et datasett med parene $(x,y)$ og $(-x,-y)$ kansellerer bidragene til biasgradienten ved $b=0$. Den deriverte er størst ved null og nærmer seg null i metning.
+The inequality is strict if the expected target varies within a material group with positive probability. Extra information can lower the best achievable error. A larger model can still generalise poorly with limited training data. Estimating group means and evaluating them on the same observations gives an optimistic estimate of the error, especially for singleton groups.
+
+## From material to regression
+
+[The NumPy exercise](grunnlag.py) generates synthetic material differences and estimates the known piece values. Here $X$ is the design matrix and the scale is $c=10$.
+
+$$
+Z=Xw+b,\qquad A=\tanh(Z/c),\qquad L=\frac{1}{N}\lVert A-Y\rVert_2^2.
+$$
+
+A positive bias shifts the score towards White. For paired examples $(x,y)$ and $(-x,-y)$, the bias gradients cancel at $b=0$. The slope of the activation peaks at zero and approaches zero in saturation.
 
 $$
 G_Z=\frac{2}{Nc}(A-Y)\odot(1-A^2),\qquad
 \nabla_w L=X^\top G_Z,\qquad \partial_b L=\mathbf1^\top G_Z.
 $$
 
-Gradient descent tar steget $\theta\gets\theta-\eta\nabla L$. Med $x=2$, $y=1$, $w=0.1$, $b=0$, $c=1$ og $\eta=0.1$ blir $A\approx0.1974$, de to gradientene omtrent $-3.0855$ og $-1.5427$, og tapet faller fra omtrent 0,6442 til 0,0629 etter ett steg.
+Gradient descent updates $\theta\gets\theta-\eta\nabla L$. With $x=2$, $y=1$, $w=0.1$, $b=0$, $c=1$ and $\eta=0.1$, the prediction is about 0.1974. The weight and bias gradients are approximately −3.0855 and −1.5427. One step reduces the loss from about 0.6442 to 0.0629.
 
-### Når finnes det en lukket løsning?
+### When can we solve for the weights directly?
 
-Anta $Y=\tanh((Xw^*+\varepsilon)/c)$ og kjent skala. For komponenter i $(-1,1)$ får vi $r=c\operatorname{arctanh}(Y)=Xw^*+\varepsilon$. Ved full kolonnerang er Gram-matrisen positiv definit og
+Assume $Y=\tanh((Xw^*+\varepsilon)/c)$ with known scale. For each target in $(-1,1)$, the inverse gives $r=c\,\mathrm{arctanh}(Y)=Xw^*+\varepsilon$. Full column rank makes the Gram matrix positive definite, so
 
 $$
 \widehat w=(X^\top X)^{-1}X^\top r
 =w^*+(X^\top X)^{-1}X^\top\varepsilon.
 $$
 
-Når $\mathbb E[\varepsilon\mid X]=0$ og $\operatorname{Cov}(\varepsilon\mid X)=\sigma^2I$, følger det ved linearitet og regelen $\operatorname{Cov}(Au)=A\operatorname{Cov}(u)A^\top$ at
+If $\mathbb{E}[\varepsilon\mid X]=0$ and $\mathrm{Cov}(\varepsilon\mid X)=\sigma^2I$, linearity and $\mathrm{Cov}(Au)=A\,\mathrm{Cov}(u)A^\top$ give
 
 $$
-\mathbb E[\widehat w\mid X]=w^*,\qquad
-\operatorname{Cov}(\widehat w\mid X)=\sigma^2(X^\top X)^{-1}.
+\mathbb{E}[\widehat w\mid X]=w^*,\qquad
+\mathrm{Cov}(\widehat w\mid X)=\sigma^2(X^\top X)^{-1}.
 $$
 
-Bruk `np.linalg.lstsq` til selve beregningen. Nær $\pm1$ forsterker inversen avrundingsfeil med faktoren $c/(1-Y^2)$. Ekte partiutfall på endepunktene har ingen endelig invers. MSE på $Y$ og på $r$ gir ulike vektinger av feil. Generelt er $\mathbb E[\tanh U]\ne\tanh(\mathbb E[U])$, men symmetri om null gir likhet også ved positiv varians.
+Use `np.linalg.lstsq` in code. Near the endpoints the inverse amplifies rounding errors by $c/(1-Y^2)$. Decisive game results at exactly $\pm1$ have no finite inverse. Minimising squared error in $r$ and in $Y$ assigns different importance to residuals. In general $\mathbb{E}[\tanh U]\ne\tanh(\mathbb{E}[U])$, although symmetry around zero gives equality even at positive variance.
 
-## Derivasjon og trening
+## Differentiation and training
 
-### Et skjult lag fra bunnen av
+### One hidden layer from scratch
 
-Med $d$ innganger, $h$ skjulte nevroner og $k$ utganger er antallet parametere $dh+h+hk+k$. Øvelsen med $(d,h,k)=(5,8,1)$ har 57 parametere. Uten skjult aktivering kan vi slå lagene sammen til $W=W_1W_2$ og $b=b_1W_2+b_2$.
+A model with $d$ inputs, $h$ hidden units and $k$ outputs has $dh+h+hk+k$ parameters. The exercise with $(d,h,k)=(5,8,1)$ has 57. Without a hidden activation, the two affine layers collapse to $W=W_1W_2$ and $b=b_1W_2+b_2$.
 
 $$
 Z_1=XW_1+b_1,\quad H=\tanh Z_1,\quad Z_2=HW_2+b_2,\quad A=\tanh(Z_2/c).
 $$
 
-For $L=\lVert A-Y\rVert_F^2/N$ gir kjerneregelen, med $G_i=\partial L/\partial Z_i$,
+For $L=\lVert A-Y\rVert_F^2/N$, set $G_i=\partial L/\partial Z_i$. The chain rule gives
 
 $$
 \begin{aligned}
@@ -168,91 +166,91 @@ G_1&=(G_2W_2^\top)\odot(1-H^2), &
 \end{aligned}
 $$
 
-Biasgradientene er summene over batchaksen $\mathbf1^\top G_i$. `mean` over alle $Nk$ komponenter krever en ekstra faktor $1/k$. Vi regner ut alle gradienter før vi oppdaterer vektene. Hvis alle vekter og bias starter på null, er både $H$ og $G_1$ null. Utgangsbias kan fremdeles endres. Tilfeldige vekter bryter symmetrien.
+Bias gradients sum over the batch axis, giving $\mathbf1^\top G_i$. Averaging over all $Nk$ elements would introduce another factor of $1/k$. Compute every gradient before updating the weights. All-zero initialisation makes $H$ and $G_1$ zero. The output bias can still change. Random weights break this symmetry.
 
-I matriseform følger regelen fra $R=XW-Y$ og $dL=2\operatorname{tr}(R^\top X\,dW)/N$. Koeffisienten i Frobenius-indreproduktet er $2X^\top R/N$.
+For a linear layer, put $R=XW-Y$. The differential $dL=2\mathrm{tr}(R^\top X\,dW)/N$ identifies $2X^\top R/N$ as the gradient under the Frobenius inner product.
 
-### Numerisk kontroll og automatisk derivasjon
+### Gradient checks and automatic differentiation
 
-Sentral differanse for parameter $j$ er
+The central difference for parameter $j$ is
 
 $$
 D_j(h)=\frac{L(\theta+he_j)-L(\theta-he_j)}{2h}.
 $$
 
-Taylor-leddene av første orden i feilen kansellerer. En modell for totalfeilen er $C_1h^2+C_2\epsilon/h$. Ved å derivere får vi $h^*=(C_2\epsilon/(2C_1))^{1/3}$, omtrent $4.81\cdot10^{-6}$ for enhetskonstanter i dobbel presisjon. Kontroller med $\lVert g-D\rVert_F/(\lVert g\rVert_F+\lVert D\rVert_F+10^{-12})$. Unngå knekkpunkter i ReLU under testen.
+The first-order error terms cancel. Balancing truncation and rounding in $C_1h^2+C_2\epsilon/h$ gives $h^*=(C_2\epsilon/(2C_1))^{1/3}$. With unit constants and double precision, this is about $4.81\cdot10^{-6}$. Compare gradients using $\lVert g-D\rVert_F/(\lVert g\rVert_F+\lVert D\rVert_F+10^{-12})$. Avoid ReLU kinks during the check.
 
-For $P$ parametere trenger vi $2P$ fremoverpasseringer. Bakoverpropagering bruker én fremover- og én bakoverpassering. Arbeidet per passering avhenger fortsatt av modellstørrelsen.
+Central differences require $2P$ forward passes for $P$ parameters. Backpropagation uses one forward and one backward pass. The cost of each pass still depends on model size.
 
-For $F(x,y)=(x^2+y,xy,\sin x)$ og $v=(1,2,3)$ returnerer `backward(v)` produktet $J_F^\top v=\nabla(v^\top F)$. Ved $(1,2)$ får vi $(6+3\cos1,3)$. Gradientene akkumuleres, så treningsløkken nullstiller dem før neste oppdatering.
+For $F(x,y)=(x^2+y,xy,\sin x)$ and $v=(1,2,3)$, `backward(v)` computes $J_F^\top v=\nabla(v^\top F)$. At $(1,2)$ this is $(6+3\cos 1,3)$. Gradients accumulate, so the training loop clears them before each update.
 
-Andreordenseksemplet $f=x^4+x^2y^2+y^4$ gir
+For a second-order example, take $f=x^4+x^2y^2+y^4$. Its Hessian and determinant are
 
 $$
 H_f=\begin{pmatrix}12x^2+2y^2&4xy\\4xy&2x^2+12y^2\end{pmatrix},
 \quad\det H_f=24x^4+132x^2y^2+24y^4.
 $$
 
-Begge diagonalene og determinanten er ikke-negative. Dermed er funksjonen konveks. Dette argumentet gjelder eksemplet og gir ingen tilsvarende garanti for tapet i hele sjakknettet.
+Both diagonal entries and the determinant are nonnegative. This proves convexity for this example. The chess network's training objective has no such guarantee.
 
-### Mini-batcher og lik vekt per parti
+### Mini-batches and equal weighting by game
 
-For en fast parameterverdi, la $g_i=\nabla\ell_i$ og $\Sigma=N^{-1}\sum_i(g_i-\bar g)(g_i-\bar g)^\top$. En uniform batch med $B$ uavhengige trekk har forventning $\bar g$ og kovarians $\Sigma/B$. Uten tilbakelegging har ulike trekk krysskovarians $-\Sigma/(N-1)$. Summerer vi de $B$ diagonalleddene og $B(B-1)$ kryssleddene, får vi
-
-$$
-\operatorname{Cov}(\widehat g_B)=\frac{N-B}{N-1}\frac{\Sigma}{B}.
-$$
-
-Ved $B=N$ forsvinner variasjonen. Formelen gjelder et fast sett gradienter. Når vektene endres etter hver batch i en stokket epoke, er de neste gradientene avhengige av tidligere oppdateringer.
-
-For å la hvert parti telle likt kan hver stilling få vekt $\alpha_i=1/n_{g(i)}$, der $n_g$ er antall beholdte stillinger i partiet. Med $S=\sum_i\alpha_i$ og uniforme trekk med tilbakelegging er
+At fixed parameters, let $g_i=\nabla\ell_i$ and $\Sigma=N^{-1}\sum_i(g_i-\bar g)(g_i-\bar g)^\top$. The mean of $B$ independent uniform draws has expectation $\bar g$ and covariance $\Sigma/B$. Without replacement the cross-covariance between different draws is $-\Sigma/(N-1)$. Summing the $B$ diagonal terms and $B(B-1)$ cross terms gives
 
 $$
-L=\frac1S\sum_i\alpha_i\ell_i,\qquad
+\mathrm{Cov}(\widehat g_B)=\frac{N-B}{N-1}\frac{\Sigma}{B}.
+$$
+
+The variance vanishes at $B=N$. This calculation assumes fixed gradients. In a shuffled epoch the parameters change after each batch, so the next gradient depends on previous updates.
+
+To give each game the same total weight, assign each position $\alpha_i=1/n_{g(i)}$, where $n_g$ counts retained positions in game $g$. For $S=\sum_i\alpha_i$ and independent uniform draws with replacement,
+
+$$
+L=\frac{1}{S}\sum_i\alpha_i\ell_i,\qquad
 \widehat g=\frac{N}{BS}\sum_{j=1}^B\alpha_{I_j}g_{I_j}.
 $$
 
-Forventningen til ett summand er $S\nabla L/N$. Normaliserer vi i stedet med vektsummen i den enkelte batchen, kan vi få skjevhet. Med $B=1$, vekter $(1,3)$ og gradienter $(0,4)$ blir forventningen 2, mens riktig gradient er 3. De tidlige forsøkene studerer vekting. [tren.py](tren.py) bruker vanlig MSE per valgt stilling.
+Each summand has expectation $S\nabla L/N$. Dividing by the sum of the sampled weights can introduce bias. With $B=1$, weights $(1,3)$ and gradients $(0,4)$, the expected estimate is 2, whereas the target is 3. The early notebooks explore equal game weights. [The current training script](tren.py) uses mean squared error per sampled position.
 
-### Dropout, normalisering og AdamW
+### Dropout, batch normalisation and AdamW
 
-For uavhengige masker $M_j\sim\mathrm{Bernoulli}(1-p)$ er $\tilde x_j=M_jx_j/(1-p)$. Da er $\mathbb E[\tilde x_j]=x_j$ og variansen $px_j^2/(1-p)$. Bias–varians-identiteten gir i lineær regresjon
+With independent masks $M_j\sim\mathrm{Bernoulli}(1-p)$, define $\tilde x_j=M_jx_j/(1-p)$. Then $\mathbb{E}[\tilde x_j]=x_j$ and its variance is $px_j^2/(1-p)$. In linear regression the bias–variance identity gives
 
 $$
-\mathbb E L_\mathrm{drop}=\frac{\lVert Y-Xw\rVert^2}{N}
-+\frac{p}{1-p}\sum_j w_j^2\left(\frac1N\sum_i x_{ij}^2\right).
+\mathbb{E} L_\mathrm{drop}=\frac{\lVert Y-Xw\rVert^2}{N}
++\frac{p}{1-p}\sum_j w_j^2\left(\frac{1}{N}\sum_i x_{ij}^2\right).
 $$
 
-Når alle andreordensmomentene er 1, får vi ridge-straff med koeffisient $p/(1-p)$ under denne tapskonvensjonen. Ikke-lineære mellomlag bryter den enkle utledningen.
+If every feature has empirical second moment 1, the penalty is ridge regularisation with coefficient $p/(1-p)$ under this loss convention. Nonlinear hidden layers break the simple equivalence.
 
-Batchnormalisering regner kanalvis $\gamma(x-\mu)/\sqrt{v+\epsilon}+\beta$. Under trening estimeres momentene fra batchen. I `eval()` bruker modellen lagrede momenter og slår av dropout.
+Batch normalisation applies $\gamma(x-\mu)/\sqrt{v+\epsilon}+\beta$ per channel. Training estimates moments from the batch. During inference `eval()` uses running statistics and disables dropout.
 
-AdamW vedlikeholder $m_t=\beta_1m_{t-1}+(1-\beta_1)g_t$ og $v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2$. Del på henholdsvis $1-\beta_1^t$ og $1-\beta_2^t$ for å korrigere for nullstart. Oppdateringen med frikoblet vektforfall er
+AdamW maintains $m_t=\beta_1m_{t-1}+(1-\beta_1)g_t$ and $v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2$. Dividing by $1-\beta_1^t$ and $1-\beta_2^t$ corrects for zero initialisation. With decoupled weight decay the update becomes
 
 $$
 \theta_t=(1-\eta\lambda)\theta_{t-1}-\eta\,\frac{\widehat m_t}{\sqrt{\widehat v_t}+\epsilon}.
 $$
 
-## Konvolusjon og residualnett
+## Convolutions and residual networks
 
-### Hvordan oppdage en springergaffel?
+### How can a filter detect a knight fork?
 
-Et filter med $C$ inngangskanaler beregner krysskorrelasjon. La $s$ være steglengden og $p$ nullutfyllingen. Sett inn null utenfor brettet.
+A filter across multiple input channels computes cross-correlation. Let $s$ denote stride and $p$ zero padding. Values outside the board are zero.
 
 $$
 Z_{fij}=b_f+\sum_{c,m,n}K_{fcmn}X_{c,si+m-p,sj+n-p}.
 $$
 
-Antall radposisjoner er $\lfloor(H+2p-k_h)/s\rfloor+1$. Tilsvarende gjelder bredden. Et $3\times3$-filter uten utfylling gir $6\times6$ på et sjakkbrett. Med $p=1$ og $s=1$ beholdes alle åtte radene. Et $1\times1$-filter er en delt affin transformasjon $Wx_{ij}+b$ av kanalene på hvert felt.
+The number of output rows is $\lfloor(H+2p-k_h)/s\rfloor+1$, with the analogous formula for columns. A $3\times3$ filter with unit stride produces a $6\times6$ map without padding. With $p=1$ the output keeps all eight rows and columns. A $1\times1$ filter applies the same affine transformation $Wx_{ij}+b$ to the channels at each square.
 
-ReLU er $\max(0,z)$ med derivert 1 for positive og 0 for negative argumenter. I null bruker vi subgradient 0. To eksempler viser hva ett filter kan gjøre.
+ReLU computes $\max(0,z)$. Its derivative is 1 for positive inputs and 0 for negative inputs. At zero we choose the subgradient 0. Two small detectors illustrate what this operation can represent.
 
-- Et vertikalt filter $(1,1)^\top$ med bias $-1$ på bondekanalen finner to direkte tilstøtende bønder av samme farge.
-- Et $5\times5$-filter har tre enere. Hvit springer i sentrum, svart konge to rader opp og én til venstre, svart dronning to opp og én til høyre. Bias $-2$ og ReLU gir 1 bare når alle tre er til stede. [grunnlag.py](grunnlag.py) tester e4, d6 og f6. Andre orienteringer krever flere mønstre.
+- A vertical filter $(1,1)^\top$ with bias $-1$ on the white pawn plane detects two white pawns on adjacent ranks of the same file.
+- A $5\times5$ filter puts a unit weight on a white knight in the centre, a black king two rows up and one column left, and a black queen two rows up and one column right. Bias $-2$ followed by ReLU yields 1 only when all three match. [The NumPy example](grunnlag.py) checks e4, d6 and f6. Other orientations require different patterns.
 
-### Fra lineær operator til bakoverpassering
+### From a linear operator to backpropagation
 
-Uten bias er $T_K$ lineær i inngangen. Med bias er den affin. På en $3\times3$-inngang gir filteret med rader $(a,b)$ og $(c,d)$ følgende matrise etter radvis utflating.
+Without bias, $T_K$ is linear in the input. Adding a bias makes it affine. For a filter with rows $(a,b)$ and $(c,d)$ and a flattened $3\times3$ input in row-major order, the matrix is
 
 $$
 M_K=\begin{pmatrix}
@@ -263,7 +261,7 @@ a&b&0&c&d&0&0&0&0\\
 \end{pmatrix}.
 $$
 
-Her er 20 strukturelle nuller og fire delte vekter. Hvis $G=\nabla_Z L$ og vi bytter indekser til $r=i+m$, $q=j+n$ i $\langle T_KX,G\rangle_F$, får vi for enhetssteg uten padding
+There are 20 structural zeros and four shared parameters. Let $G=\nabla_Z L$. Reindexing the Frobenius inner product $\langle T_KX,G\rangle_F$ with $r=i+m$ and $q=j+n$ gives the gradients for unit stride and no padding.
 
 $$
 \begin{aligned}
@@ -273,242 +271,242 @@ $$
 \end{aligned}
 $$
 
-Her er $G$ null utenfor sitt område. Delte vekter mottar gradientbidrag fra alle posisjoner og, ved batchtrening, alle eksemplene.
+Here $G$ is zero outside its domain. Each shared weight receives contributions from all spatial positions and, during batch training, all examples.
 
-### Modellen som spiller
+### The deployed model
 
-Ti ledd med lokal derivert 0,2 og enhetsvekt gir $0.2^{10}=1.024\cdot10^{-7}$. En residualkobling $y=x+F(x)$ har jakobimatrise $I+J_F$, slik at gradienten har en direkte vei gjennom summen. Fjord har ReLU inne i blokken og ingen ny aktivering rett etter summen.
+Ten successive local derivatives of 0.2 with unit weights scale the gradient by $0.2^{10}=1.024\cdot10^{-7}$. A residual block $y=x+F(x)$ has Jacobian $I+J_F$. The identity term gives the gradient a direct path through the addition. Fjord applies ReLU inside each block and leaves the sum unactivated.
 
-| Del | Utdata per stilling | Trenbare parametere |
+| Stage | Output per board | Trainable parameters |
 |---|---|---:|
-| Konvolusjon 18 → 32 og batchnormalisering | 32 × 8 × 8 | 5 248 |
-| Fire blokker med to konvolusjoner og to normaliseringer hver | 32 × 8 × 8 | 74 240 |
-| 1 × 1 fra 32 til 4 med normalisering | 4 × 8 × 8 | 136 |
-| Utflating og lineært lag | 64 | 16 448 |
-| Dropout 0,3 og utgangslag | 1 | 65 |
-| **Sum** | | **96 137** |
+| 18 → 32 convolution and batch normalisation | 32 × 8 × 8 | 5,248 |
+| Four blocks with two convolutions and two normalisations each | 32 × 8 × 8 | 74,240 |
+| 1 × 1 convolution from 32 channels to 4, with normalisation | 4 × 8 × 8 | 136 |
+| Flatten and fully connected layer | 64 | 16,448 |
+| Dropout at 0.3 and output layer | 1 | 65 |
+| **Total** | | **96,137** |
 
-En konvolusjon uten bias har $C_\mathrm{out}C_\mathrm{in}k_hk_w$ vekter. Batchnormalisering tilfører to trenbare tall per kanal. De ni $3\times3$-lagene gir et teoretisk reseptivt felt med side $1+9(3-1)=19$, avgrenset av brettet. Utflatingen beholder informasjon om feltenes identitet.
+A convolution without bias has $C_{\mathrm{out}}C_{\mathrm{in}}k_hk_w$ weights. Batch normalisation adds two trainable values per channel. Nine $3\times3$ layers give a theoretical receptive field of width $1+9(3-1)=19$, bounded by the board. Flattening preserves square identity for the final layers.
 
 $$
 V_\theta(s)=\tanh\left(\frac{M(s)}{7.5646}+f_\theta(X_s)\right).
 $$
 
-Det siste lineære laget starter med vekter og bias lik null. Dermed gir den første fremoverpasseringen materialmodellen. Under trening lærer nettverket en korreksjon før tanh. Brikkeverdiene er faste. Se [hybridforsøket](notebooks/Sjakk_29_Hybrid.ipynb) og [residualforsøket](notebooks/Sjakk_31_ResNet.ipynb).
+The final layer starts with zero weights and bias, so the initial prediction comes entirely from material. Training learns a correction before the final tanh. Piece values stay fixed. See the [hybrid model](notebooks/Sjakk_29_Hybrid.ipynb) and [residual experiment](notebooks/Sjakk_31_ResNet.ipynb).
 
-## Data og validering
+## Data and validation
 
-Råpartiene kommer fra [Lichess, januar 2013](https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst). [Oppgave 32](notebooks/Sjakk_32_Stockfish.ipynb) trekker stillinger, evaluerer fra hvits perspektiv og lagrer motorresultatene. [Oppsett](resultater/oppsett.json) og [treningshistorikk](resultater/historikk.csv) følger med.
+The games come from the [January 2013 Lichess archive](https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst). [Notebook 32](notebooks/Sjakk_32_Stockfish.ipynb) samples positions and records evaluations from White's perspective. See the [configuration](resultater/oppsett.json) and [training history](resultater/historikk.csv).
 
-- **Partiutfall** er $Y\in\{-1,0,1\}$ for svart seier, remis og hvit seier. Forventningen er $P(\text{hvit vinner})-P(\text{svart vinner})$.
-- **Lærersignal** kommer fra Stockfish 16 med budsjett 5 000 søkenoder per stilling. For sentibondeverdien $u$ brukes $\tanh(u/400)$. Matt kodes med fortegnet til mattverdien. Skalaen 400 her er uavhengig av Elo-modellen.
-- **Inndeling** gjøres etter parti. Med tilfeldig deling av halvtrekk kan naboer med samme resultat lekke mellom gruppene. Arkivet har 80 000 treningsstillinger og 10 000 valideringsstillinger. Valideringssettet er ikke et urørt sluttsett.
+- **Game outcome.** $Y$ is −1 for a Black win, 0 for a draw and 1 for a White win. Its expectation is the probability of a White win minus the probability of a Black win.
+- **Teacher score.** Stockfish 16 searches with a budget of 5,000 nodes per position. For a centipawn score $u$ the target is $\tanh(u/400)$. Mate scores use the sign of the reported mate distance. This scale is independent of the Elo formula.
+- **Data split.** Splitting by game keeps neighbouring positions with the same outcome together. The archive contains 80,000 training positions and 10,000 validation positions. We used the validation set during development, so it cannot serve as a final holdout.
 
-Begge målene trenes med samme initialisering og batchrekkefølge, læringsrate 0,001, AdamW-forfall 0,0001 og normalt batchstørrelse 256. Tabellen viser siste av åtte epoker.
+Both runs share the initial weights and batch order. AdamW uses a learning rate of 0.001, weight decay of 0.0001 and a batch size of 256 in the full run. The table reports the last of eight epochs.
 
-| Treningsmål | MSE mot Stockfish | MSE mot partiutfall |
+| Training target | MSE against Stockfish | MSE against game outcomes |
 |---|---:|---:|
-| Partiutfall | 0,18197 | 0,79418 |
-| Stockfish | 0,13796 | 0,78110 |
+| Game outcomes | 0.18197 | 0.79418 |
+| Stockfish | 0.13796 | 0.78110 |
 
-Sammenlign modellene innen én kolonne. Ved åttende epoke er feilen mot læreren omtrent 24,2 % lavere med Stockfish-trening. Lavere valideringsfeil sier ikke alene hvor mange partier motoren vil vinne.
+Compare models within each column. At epoch eight, Stockfish supervision reduced error against the teacher by about 24.2%. Playing strength requires a separate experiment.
 
-### Paret bootstrap
+### Paired bootstrap
 
-La $D_g$ være forskjellen i gjennomsnittlig kvadratfeil mellom modell A og B i parti $g$. Trekk $G$ hele partier med tilbakelegging og beregn $\bar D^*$ for hver repetisjon. Kvantilene 2,5 og 97,5 prosent gir et persentilintervall. En positiv differanse favoriserer B.
+Let $D_g$ be the mean squared error of A minus that of B in game $g$. Draw $G$ entire games with replacement and calculate $\bar D^*$ per replicate. The 2.5th and 97.5th percentiles form a percentile interval. Positive differences favour B.
 
 $$
-P(g\text{ utelatt})=(1-1/G)^G\to e^{-1},\qquad
-\operatorname{Var}^*(\bar D^*)=\frac1{G^2}\sum_g(D_g-\bar D)^2.
+P(g\text{ omitted})=(1-1/G)^G\to e^{-1},\qquad
+\mathrm{Var}^*(\bar D^*)=\frac{1}{G^2}\sum_g(D_g-\bar D)^2.
 $$
 
-Omtrent 63,2 % av partiene er unike per bootstraputvalg ved stor $G$. Standardfeilen avtar som $1/\sqrt G$ under uavhengighet og endelig varians. Ti ganger mindre usikkerhet krever da omtrent hundre ganger så mange partier.
+On average, about 63.2% of the games appear at least once in a large bootstrap sample. With independent games and finite variance, standard error scales as $1/\sqrt G$. Reducing uncertainty tenfold requires roughly a hundred times as many games.
 
-## Negamax og beskjæring
+## Negamax and pruning
 
-### Fra hvits perspektiv til spilleren i trekket
+### From White's perspective to the side to move
 
-La $c(s)=1$ for hvit i trekket og $-1$ for svart. Minimax $V_d$ maksimerer for hvit og minimerer for svart. Definer $N_d=c(s)V_d$. For et lovlig trekk $a$ skriver vi $s'=T(s,a)$. Siden $c(s')=-c(s)$ og $-\min x=\max(-x)$, gir induksjon i dybden
+Define $c(s)=1$ for White to move and $-1$ for Black. Minimax $V_d$ maximises for White and minimises for Black. Let $N_d=c(s)V_d$. For any legal move $a$, write $s'=T(s,a)$. Since $c(s')=-c(s)$ and $-\min x=\max(-x)$, induction on depth gives
 
 $$
 N_0(s)=c(s)V_\theta(s),\qquad
 N_d(s)=\max_{a\in A(s)}[-N_{d-1}(T(s,a))].
 $$
 
-Negasjonen gjelder verdien av hvert kandidatvalg. Bare et optimalt trekk oppnår foreldrenodens verdi. Terminaltesten kommer før dybdetesten. Remis gir 0 og matt for spilleren i trekket gir $-2$, utenfor intervallet til nettverket. Alle sikre mattseire får samme score.
+Each candidate's value is the negative of its child's score. Only an optimal move attains the parent's value. Terminal checks precede depth checks. Draws score 0 and checkmate against the side to move scores $-2$, outside the network's range. The engine gives every forced mate the same winning score regardless of distance.
 
-### Hvorfor er et kutt trygt?
+### Why is a cutoff safe?
 
-I en MAX-node kan flere alternativer bare øke maksimum. Så snart en kandidat når $\beta$, har en MIN-forfader et minst like godt alternativ. I en MIN-node gjelder det omvendte for $\alpha$. Et barn i Negamax får vinduet $(-\beta,-\alpha)$ fordi multiplikasjon med $-1$ snur rekkefølgen.
+At a MAX node, additional moves can only raise the maximum or leave it unchanged. Once a candidate reaches $\beta$, a MIN ancestor already has an alternative at least as good for MIN. The argument reverses at a MIN node with threshold $\alpha$. Negating scores reverses the order, so Negamax passes $(-\beta,-\alpha)$ to its child.
 
-I håndeksemplet er hver rad en MIN-node med to MAX-barn. Roten tar maksimum av radverdiene.
+Each row below is a MIN node with two MAX children. The root chooses the largest row value.
 
-| Node | Bladpar | Eksakt verdi | Hva søket vet ved rekkefølge A, B, C |
+| Node | Leaf pairs | Exact value | What the search learns in order A, B, C |
 |---|---|---:|---|
-| A | (3,5), (6,9) | 5 | Etter 6 trenger vi ikke lese 9 |
-| B | (1,2), (0,−1) | 0 | Etter første par er verdien høyst 2 |
-| C | (7,4), (8,6) | 7 | Etter 8 trenger vi ikke lese 6 |
+| A | (3,5), (6,9) | 5 | Seeing 6 makes 9 unnecessary |
+| B | (1,2), (0,−1) | 0 | The first pair proves an upper bound of 2 |
+| C | (7,4), (8,6) | 7 | Seeing 8 makes 6 unnecessary |
 
-Rotverdien er 7. Vi undersøker 8 av 12 blader. Rekkefølgen C, A, B krever 7. Sortering prioriterer forvandlinger, slag og sjakk. Den har en egen kostnad, og kan gi flere besøk i enkelte stillinger.
+The root score is 7 after reading 8 of 12 leaves. Ordering the rows C, A, B takes 7 leaves. Fjord prioritises promotions, captures and checks. Sorting costs time and can increase the number of nodes in some positions.
 
-### Hvor mange blader kreves?
+### How many leaves must we evaluate?
 
-For et komplett tre med perfekt rekkefølge lar vi $P_d,C_d,A_d$ telle blader i henholdsvis hovedvariant, kuttnode og node der alle barn må undersøkes. Start med 1 ved dybde null. Da er
+In a full, perfectly ordered tree, $P_d,C_d,A_d$ count leaves below principal variation, cut and all nodes. Each count starts at 1 for depth zero.
 
 $$
 P_d=P_{d-1}+(b-1)C_{d-1},\qquad C_d=A_{d-1},\qquad A_d=bC_{d-1}.
 $$
 
-Altså er $C_d=b^{\lfloor d/2\rfloor}$. Ved å summere partalls- og oddetallsleddene får vi
+Thus $C_d=b^{\lfloor d/2\rfloor}$. Summing even and odd terms separately gives
 
 $$
 P_d=b^{\lceil d/2\rceil}+b^{\lfloor d/2\rfloor}-1.
 $$
 
-Ved $b=35,d=8$ blir dette 3 001 249 mot 2 251 875 390 625 blader for fullt søk. Dette er et idealisert regnestykke. I verste fall er kostnaden fortsatt av orden $b^d$.
+At $b=35,d=8$ the ideal count is 3,001,249 leaves versus 2,251,875,390,625 for exhaustive search. Worst-case work remains of order $b^d$.
 
-## Gjenbruk og taktisk søk
+## Caching and tactical search
 
-### Hvilken verdi kan lagres?
+### What can we reuse?
 
-Trekkrekkefølgene `Nf3 Nf6 g3` og `g3 Nf6 Nf3` gir samme nettverksinput, men forskjellige halvtrekkstellere. Et nettverk i evalueringsmodus kan gjenbruke den statiske vurderingen etter terminaltesten. Verdien av et deltre kan også avhenge av dybde, gjentakelser og avstand til automatisk remis.
+The move orders `Nf3 Nf6 g3` and `g3 Nf6 Nf3` produce identical network inputs but different half-move clocks. After checking terminal rules, a fixed network in evaluation mode can reuse the static score. A subtree's value can also depend on depth, repetition history and proximity to an automatic draw.
 
-[Oppgave 36](notebooks/Sjakk_36_Transposisjoner.ipynb) viser begge teknikkene. `tt_sok` bruker en konservativ nøkkel med FEN, trekkspor siden siste nullstilling av halvtrekkstelleren og gjenværende dybde. Opprett en ny tabell ved bytte av rot eller modell. For vinduet $(\alpha_0,\beta_0)$ etter oppslag og før trekkløkken gjelder følgende ved returnert verdi $v$.
+[Notebook 36](notebooks/Sjakk_36_Transposisjoner.ipynb) explores both caches. The reference function `tt_sok` uses a conservative key containing the FEN, moves since the last pawn move or capture, and remaining depth. Start a fresh table when changing the root or model. Classify a returned value $v$ against the window $(\alpha_0,\beta_0)$ after lookup and before the move loop.
 
-| Tilfelle | Garanti | Bruk ved neste søk |
+| Condition | Guarantee | Action on the next lookup |
 |---|---|---|
 | $v\leq\alpha_0$ | UPPER, $N_d\leq v$ | $\beta\gets\min(\beta,v)$ |
 | $v\geq\beta_0$ | LOWER, $N_d\geq v$ | $\alpha\gets\max(\alpha,v)$ |
-| Ellers | EXACT, $N_d=v$ | Returner direkte |
+| Otherwise | EXACT, $N_d=v$ | Return immediately |
 
-Hvis $\alpha\geq\beta$ etter innsnevring, kan vi kutte. B i eksemplet over viser hva som kan gå galt ved å lagre 2 som eksakt når den virkelige verdien er 0.
+If $\alpha\geq\beta$ after tightening the window, the bound suffices for a cutoff. Node B above illustrates why storing 2 as exact would be wrong when the true value is 0.
 
-En million rå tensorer krever 1 152 MB som `uint8`, 144 MB bitpakket eller 8 MB for bare 64-bits fingeravtrykk. Det siste krever håndtering av mulige kollisjoner. Tallene utelater verdier og tabelloverhead.
+A million tensor keys take 1,152 MB as `uint8` or 144 MB packed into bits. A million 64-bit fingerprints take 8 MB, with a risk of collisions. These estimates exclude the stored values and table overhead.
 
-### Amdahls lov
+### Amdahl's law
 
-Dersom andelen $p$ av tiden går til nettverket og vi sparer andelen $h$ av disse kallene uten oppslagskostnad, blir $T_{\rm ny}/T=(1-p)+(1-h)p=1-ph$. Akselerasjonen er $1/(1-ph)$. Ved $p=0.95$ og $h=0.5$ er den omtrent 1,90 ganger, med øvre grense 20 når $h$ går mot 1.
+If neural inference consumes a fraction $p$ of total time and the cache saves a fraction $h$ of those evaluations, neglecting lookup cost gives $T_{\mathrm{new}}/T=(1-p)+(1-h)p=1-ph$. The speedup is $1/(1-ph)$. At $p=0.95$ and $h=0.5$ it is about 1.90, approaching 20 as $h$ approaches 1.
 
-### Når skal søket stoppe?
+### When should search stop?
 
-Horisontproblemet oppstår når en evaluering tas midt i en taktisk sekvens. La $E=c(s)V_\theta(s)$ og $C(s)$ være slag og forvandlinger. I rolige, ikke-terminale noder setter vi $Q_0=E$. For $k>0$ bruker vi
+The horizon effect appears when the evaluator sees a position halfway through an exchange. Let $E=c(s)V_\theta(s)$ and let $C(s)$ contain captures and promotions. Outside check in nonterminal positions, use $Q_0=E$. For $k>0$,
 
 $$
 Q_k(s)=\max\left(\{E(s)\}\cup\{-Q_{k-1}(T(s,a)):a\in C(s)\}\right).
 $$
 
-Stand pat betyr at den statiske vurderingen er et alternativ til å utvide søket. Den velger ikke et bestemt rolig trekk. Vi får $Q_k\ge E$ i denne modellen, og $E\ge\beta$ tillater kutt. Ved trekktvang kan alle virkelige trekk forverre stillingen.
+The *stand pat* score allows the search to stop at the current evaluation without choosing a specific quiet move. By construction $Q_k\ge E$, so $E\ge\beta$ permits a cutoff. In zugzwang every legal move may worsen the position.
 
-Er spilleren i sjakk, undersøker `qs` alle lovlige svar uten å bruke et frivillig taktisk steg. Da faller stand pat bort. Terminaltesten er alltid først. En sikkerhetsgrense på 64 rekursive steg avbryter svært lange sekvenser. `q=None` slår av utvidelsen, mens `q=0` fortsatt behandler sjakksvar.
+In check, `qs` examines legal evasions without spending an optional tactical step. Stand pat is unavailable. Terminal checks always come first. A safety guard aborts at 64 recursive steps. Setting `q=None` disables the extension, whereas `q=0` still searches evasions.
 
-Uten beskjæring og tvungne svar er antall statiske vurderinger ved hoveddybde $d$, taktisk forgrening $c>1$ og budsjett $q$ lik
+Ignoring pruning and forced replies, the number of static evaluations at main depth $d$, tactical branching factor $c>1$ and budget $q$ is
 
 $$
 b^d\sum_{j=0}^q c^j=b^d\frac{c^{q+1}-1}{c-1}.
 $$
 
-Med $b=35,c=4,d=q=3$ får vi 3 644 375 vurderinger inkludert stoppunktene og 2 744 000 blader på største dybde. Ordinær dybde 6 ville gitt 1 838 265 625 blader.
+With $b=35,c=4,d=q=3$, we get 3,644,375 evaluations including stand pat, with 2,744,000 leaves on the deepest level. Ordinary depth 6 would require 1,838,265,625 leaves.
 
-### Hvorfor kan dypere utvidelse gi lavere verdi?
+### Why can deeper tactical search lower the score?
 
-I den forenklede rekursjonen uten sjakk definerer vi $\mathcal T f$ ved å sette $f$ inn for $Q_{k-1}$. Negasjonen gir $f\leq g\Rightarrow\mathcal T f\geq\mathcal T g$. Dermed bevarer $\mathcal T^2$ ordningen. Fra $Q_0\leq Q_2\leq Q_1$ følger
+In the simplified recurrence without checks, define $\mathcal{T} f$ by substituting $f$ for $Q_{k-1}$. Negation gives $f\leq g\Rightarrow\mathcal{T} f\geq\mathcal{T} g$, so $\mathcal{T}^2$ preserves order. From $Q_0\leq Q_2\leq Q_1$ we obtain
 
 $$
 Q_0\leq Q_2\leq Q_4\leq\cdots\leq Q_5\leq Q_3\leq Q_1.
 $$
 
-En kjede med ett slag og ett gjenslag og statiske verdier $(0,-1,-1)$ gir rotverdiene $(0,1,0)$. På et endelig asyklisk tre møtes følgene når hele treet er dekket. Siden differansen mellom to maksima er begrenset av den største komponentvise differansen, er $\lVert\mathcal Tf-\mathcal Tg\rVert_\infty\leq\lVert f-g\rVert_\infty$. Dette alene gir ingen streng kontraksjon eller generell fikspunktgaranti.
+A capture and recapture with static scores $(0,-1,-1)$ yield root values $(0,1,0)$. On a finite acyclic tree, the even and odd sequences meet once the entire tree is covered. The difference between two maxima is bounded by the largest componentwise difference, so $\lVert\mathcal{T}f-\mathcal{T}g\rVert_\infty\leq\lVert f-g\rVert_\infty$. This shows non-expansiveness. A general contraction argument would require a constant strictly below 1.
 
-## Tidsstyring og optimering
+## Time management and optimisation
 
-### Iterativ fordypning
+### Iterative deepening
 
-Vi søker dybde 1, 2, 3 og videre. Bare fullførte runder får erstatte valgt trekk. Før første fullførte runde finnes et lovlig reservetrekk. Ved tidsavbrudd kaster vi `TidenUte`. Hvert `finally` trekker tilbake sitt eget trekk. Å returnere 0 ved avbrudd ville innført en falsk remisvurdering.
+Search depths 1, 2, 3 and beyond in order. Only a completed iteration may replace the current move. A legal fallback is available before the first iteration finishes. On timeout the engine raises `TidenUte`. Each `finally` block undoes its move as the stack unwinds. Returning zero on timeout would inject a fictitious draw into the search.
 
-For et komplett tre er merkostnaden ved å gjenta grunnere søk gitt av
+For a complete tree, the ratio of cumulative leaf counts to the cost of the final iteration is
 
 $$
 \frac{\sum_{k=1}^d b^k}{b^d}=\frac{b}{b-1}(1-b^{-d})\longrightarrow\frac b{b-1}.
 $$
 
-Ekstrakostnaden er asymptotisk $1/(b-1)$, altså 2,94 % for $b=35$ og 100 % for $b=2$. Tidligere beste trekk kan gi tidligere kutt, men også dårligere sortering. I dronningfellen krevde direkte dybde 3 uten Q 1 444 kall, iterativt søk 1 644 og iterativt søk med forrige beste rottrekk først 1 666.
+The asymptotic overhead is $1/(b-1)$, or 2.94% at $b=35$ and 100% at $b=2$. Searching the previous best move first can help or hurt pruning. In the queen trap, direct depth 3 without Q took 1,444 calls. Iterative deepening took 1,644 calls, rising to 1,666 when trying the previous best root move first.
 
-Med $N_d\approx Cb_{\rm eff}^d$ estimerer vi veksten med $N_d/N_{d-1}$. Målingene 43, 157 og 1 444 gir geometrisk gjennomsnitt $\sqrt{1444/43}=5.795$ og anslag 8 368 ved dybde 4. Vi målte 9 796. Effektiv forgrening varierer mellom dybder og stillinger.
+Assume $N_d\approx Cb_{\mathrm{eff}}^d$. We estimate growth with $N_d/N_{d-1}$. The counts 43, 157 and 1,444 yield a geometric mean of $\sqrt{1444/43}\approx5.795$. This predicts 8,368 calls at depth 4. We observed 9,796. Effective branching varies both by depth and by position.
 
-### Hvor sannsynlig er det at neste runde blir ferdig?
+### Will the next iteration finish?
 
-Som regneøvelse modellerer vi $T_k=Cb^k\exp(\varepsilon_k)$ med uavhengig normalstøy med varians $\sigma^2$ på log-skala. Da er $y_k=\log T_k=x_k^\top\beta+\varepsilon_k$ med $x_k=(1,k)^\top$ og $\beta=(\log C,\log b)^\top$. Samme minste kvadraters estimator som tidligere gjelder.
+As a modelling exercise, assume $T_k=Cb^k\exp(\varepsilon_k)$ with independent zero-mean Gaussian noise of variance $\sigma^2$ on the log scale. Then $y_k=\log T_k=x_k^\top\beta+\varepsilon_k$, where $x_k=(1,k)^\top$ and $\beta=(\log C,\log b)^\top$. The earlier least-squares estimator applies.
 
 $$
-\mathbb E[T_*]=e^{x_*^\top\beta+\sigma^2/2},\qquad
+\mathbb{E}[T_*]=e^{x_*^\top\beta+\sigma^2/2},\qquad
 P(T_*\le R)=\Phi\left(\frac{\log R-x_*^\top\beta}{\sigma}\right).
 $$
 
-Med kjente parametere krever 95 % sannsynlighet $R\geq\exp(x_*^\top\beta+1.645\sigma)$. Med $n>2$ observasjoner, fast design og estimert residualstandardavvik $s$ er en ensidig 95 % prediksjonsgrense
+With known parameters, a 95% chance of finishing requires $R\geq\exp(x_*^\top\beta+1.645\sigma)$. With $n>2$ observations, a fixed design and estimated residual standard deviation $s$, the one-sided 95% prediction limit is
 
 $$
 U=\exp\left(x_*^\top\widehat\beta+t_{0.95,n-2}s\sqrt{1+x_*^\top(X^\top X)^{-1}x_*}\right).
 $$
 
-Faktoren 1 under roten tar med neste observasjons egen støy. Få dybder, avhengighet og tidsavbrutte runder kan gjøre modellen upålitelig. Fjord bruker i dag en direkte tidsfrist.
+The 1 under the square root accounts for the next observation's own noise. Few completed depths, dependent observations and interrupted searches can make these estimates unreliable. The deployed engine uses a deadline.
 
-### Klokke med tilleggstid
+### Clocks with increment
 
-Med gjenværende tid $T_k$, anslått $n$ egne trekk og tillegg $I$ bruker vi ideelt $t_k=T_k/n+\lambda I$. Etter trekket har vi
+Given time remaining $T_k$, an estimate of $n$ moves left to play and increment $I$, the idealised budget is $t_k=T_k/n+\lambda I$. After the move,
 
 $$
 T_{k+1}=(1-1/n)T_k+(1-\lambda)I,\qquad
 T_k=T^*+(T_0-T^*)(1-1/n)^k,\quad T^*=n(1-\lambda)I.
 $$
 
-Med $T_0=180,n=30,I=2,\lambda=0.7$ er første budsjett 7,4 sekunder og fikspunktet 18 sekunder. For fast $n>1$ avtar avviket geometrisk. UCI-koden legger inn en sikkerhetsmargin og begrenser tenketiden til det som er igjen før tillegget mottas.
+With $T_0=180,n=30,I=2,\lambda=0.7$, the first budget is 7.4 seconds and the fixed point is 18 seconds. For constant $n>1$, the deviation decays geometrically. The UCI implementation reserves a safety margin and caps the budget at the time available before the increment arrives.
 
-### Hvordan kunne motoren prioritere vanskelige trekk?
+### Allocating time to difficult moves
 
-Anta kjente positive vekter $a_i$ og et budsjett $T>0$. Maksimer $\sum_i a_i\log(1+t_i)$ under $\sum_i t_i\le T$ og $t_i\ge0$. Hessianen har diagonalelementer $-a_i/(1+t_i)^2$ og null ellers. Streng konkavitet gir et entydig optimum.
+For positive weights $a_i$ and budget $T>0$, maximise $\sum_i a_i\log(1+t_i)$ subject to $\sum_i t_i\leq T$ and $t_i\geq0$. The Hessian is diagonal with entries $-a_i/(1+t_i)^2$. Strict concavity implies a unique optimum.
 
 $$
-\mathcal L=\sum_i a_i\log(1+t_i)-\lambda(\sum_i t_i-T)+\sum_i\mu_i t_i.
+\mathcal{L}=\sum_i a_i\log(1+t_i)-\lambda(\sum_i t_i-T)+\sum_i\mu_i t_i.
 $$
 
-KKT krever $a_i/(1+t_i)-\lambda+\mu_i=0$, ikke-negative multiplikatorer, gjennomførbarhet og komplementær slakkhet $\mu_i t_i=0$, $\lambda(\sum_i t_i-T)=0$. Hele budsjettet brukes fordi nytten øker.
+The Karush–Kuhn–Tucker conditions require stationarity $a_i/(1+t_i)-\lambda+\mu_i=0$, nonnegative multipliers, feasibility and complementary slackness $\mu_i t_i=0$ and $\lambda(\sum_i t_i-T)=0$. Increasing utility means the optimum uses the entire budget.
 
 $$
 t_i^*=\max(0,a_i/\lambda-1),\qquad \sum_i t_i^*=T.
 $$
 
-For $(1,2,5,10)$ og 60 sekunder er $\lambda=18/64$ og tidene $(23,55,151,311)/9$ sekunder. Hyppige skifter i beste trekk kan være en kandidat for $a_i$. Denne strategien er ikke aktiv i motoren.
+For $(1,2,5,10)$ and 60 seconds, $\lambda=18/64$ gives allocations $(23,55,151,311)/9$ seconds. Changes in the best move across depths could help estimate $a_i$. This allocation rule remains a design exercise.
 
-## Turnering og statistikk
+## Tournaments and statistics
 
-### Hva endret Q1?
+### What did Q1 change?
 
-Begge motorer bruker samme nettverk. Vi bytter farger i hver åpning. Q1 utvider taktiske sekvenser, mens basisvarianten stopper etter ordinær dybde. Turneringskoden kaller motorfunksjonene direkte. Ved 180 spilte halvtrekk etter åpningen settes resultatet til remis. Ingen av de 16 partiene nådde grensen.
+Both variants use the same weights. They exchange colours in each opening. Q1 extends tactical lines while the baseline stops at the ordinary depth limit. The tournament calls search functions directly. A game that reaches 180 plies after the opening is adjudicated a draw. None of these 16 games hit that limit.
 
-| Oppsett | Q1 seier / remis / tap | Tid per trekk uten Q | Tid per trekk Q1 | Data |
+| Setting | Q1 wins / draws / losses | Baseline time per move | Q1 time per move | Records |
 |---|---:|---:|---:|---|
-| Dybde 1, seks åpningspar | 12 / 0 / 0 | 13,57 ms | 42,61 ms | [CSV](resultater/dybde1/partier.csv) · [PGN](resultater/dybde1/fjord.pgn) |
-| 250 ms, to åpningspar | 4 / 0 / 0 | 250,71 ms | 250,62 ms | [CSV](resultater/tid_250ms/partier.csv) · [PGN](resultater/tid_250ms/fjord.pgn) |
+| Depth 1, six pairs | 12 / 0 / 0 | 13.57 ms | 42.61 ms | [CSV](resultater/dybde1/partier.csv) · [PGN](resultater/dybde1/fjord.pgn) |
+| 250 ms, two pairs | 4 / 0 / 0 | 250.71 ms | 250.62 ms | [CSV](resultater/tid_250ms/partier.csv) · [PGN](resultater/tid_250ms/fjord.pgn) |
 
-Ved fast dybde brukte Q1 omtrent 3,14 ganger så lang tid. Ved lik tid nådde basisvarianten i gjennomsnitt hoveddybde 2,07 og Q1 nådde 1,50. Q1 vant likevel alle fire. Se [dybdelogg](resultater/tid_250ms/trekk.csv). Antall kall inkluderer bare fullførte runder ved tidsstyring. Veggklokken inkluderer også arbeid som ble avbrutt.
+At fixed depth Q1 used 3.14 times as much time per move. Under equal time limits the baseline completed 2.07 main plies on average, compared with 1.50 for Q1. The [move log](resultater/tid_250ms/trekk.csv) counts network calls from completed iterations only. Wall time also includes interrupted work.
 
-**Tolkning.** Dette er små, håndplukkede åpningsutvalg. Begge tidsforsøkets åpninger inngår også i dybdeforsøket. Å slå sammen resultatene som 16 uavhengige observasjoner ville skjult både avhengigheten og forskjellen på tidsvilkår. Prosjektet har foreløpig ingen kalibrering mot en ekstern ratingliste.
+**Limits of the evidence.** The openings were hand-picked. The two timed openings also appear in the fixed-depth experiment. Pooling the games as 16 independent observations would ignore both the shared openings and the different budgets. Fjord has no external Elo calibration yet.
 
-### Fra poengandel til Elo
+### From points to Elo
 
-La $W,D,L$ telle seire, remiser og tap for Q1. Poengandelen er $\hat p=(W+D/2)/(W+D+L)$. Sett $\Delta=R_{\rm Q1}-R_{\rm basis}$ og $\gamma=\ln(10)/400$. Den logistiske Elo-modellen gir
+Let $W,D,L$ denote Q1's wins, draws and losses. The observed score fraction is $\hat p=(W+D/2)/(W+D+L)$. Define $\Delta=R_{\mathrm{Q1}}-R_{\mathrm{base}}$ and $\gamma=\ln(10)/400$. The logistic Elo model gives
 
 $$
-p=\frac1{1+10^{-\Delta/400}}=\frac1{1+e^{-\gamma\Delta}},
+p=\frac{1}{1+10^{-\Delta/400}}=\frac{1}{1+e^{-\gamma\Delta}},
 \quad\frac{p}{1-p}=10^{\Delta/400},
 \quad\Delta=400\log_{10}\frac{p}{1-p}.
 $$
 
-Bytte av fortegn gir $p(-\Delta)=1-p(\Delta)$. For $p=0.5,0.6,0.75,0.9,0.99$ blir forskjellene omtrent 0, 70, 191, 382 og 798 Elo. Ved 0 eller 1 finnes ingen endelig invers. Full score i utvalget gir derfor ingen endelig estimert styrkeforskjell med denne formelen.
+Changing sides gives $p(-\Delta)=1-p(\Delta)$. Score fractions of 0.50, 0.60, 0.75, 0.90 and 0.99 imply differences of approximately 0, 70, 191, 382 and 798 Elo. At either endpoint the inverse has no finite value. A perfect observed score therefore yields no finite plug-in rating difference.
 
-### Maksimum likelihood og Fisher-informasjon
+### Maximum likelihood and Fisher information
 
-For å utlede en enkel usikkerhetsmodell antar vi nå uavhengige partier uten remis. Da er $Y_i\sim\mathrm{Bernoulli}(p)$, $W=\sum_iY_i$ og $N=W+L$. Likelihood er proporsjonal med $p^W(1-p)^{N-W}$. Siden $p'=\gamma p(1-p)$ finner vi
+For a simple uncertainty model, assume independent games with no draws. Then $Y_i\sim\mathrm{Bernoulli}(p)$, $W=\sum_iY_i$ and $N=W+L$. The likelihood is proportional to $p^W(1-p)^{N-W}$. Since $p'=\gamma p(1-p)$,
 
 $$
 \begin{aligned}
@@ -518,52 +516,51 @@ $$
 \end{aligned}
 $$
 
-For $0<W<N$ har log-likelihood et unikt maksimum ved $\hat p=W/N$. Når $W=N$ er den strengt voksende for alle endelige $\Delta$. Fisher-informasjonen er $\mathcal I=-\mathbb E\ell''=N\gamma^2p(1-p)$. Cramér–Rao gir $\operatorname{Var}(\widehat\Delta)\ge1/\mathcal I$ for regulære forventningsrette estimatorer. Den asymptotiske standardfeilen til maksimum likelihood-estimatoren i det indre er
+For $0<W<N$ the log-likelihood has a unique maximum at $\hat p=W/N$. With $W=N$ it increases for every finite $\Delta$. Fisher information is $\mathcal{I}=-\mathbb{E}\ell''=N\gamma^2p(1-p)$. The Cramér–Rao bound for regular unbiased estimators is $\mathrm{Var}(\widehat\Delta)\geq1/\mathcal{I}$. In the interior, the maximum likelihood estimator has approximate standard error
 
 $$
-\mathrm{SE}\approx\frac1{\gamma\sqrt{Np(1-p)}}.
+\mathrm{SE}\approx\frac{1}{\gamma\sqrt{Np(1-p)}}.
 $$
 
-For en tilnærmet feilmargin på 50 Elo ved 95 % konfidens trenger vi $N\geq(1.96/(50\gamma))^2/[p(1-p)]$. Informasjonen per parti er størst ved $p=0.5$. Dette motiverer å velge jevnsterke motstandere. Normaltilnærmingen kan være dårlig nær endepunktene.
+A 95% interval with an approximate margin of 50 Elo requires $N\geq(1.96/(50\gamma))^2/[p(1-p)]$. Information per game peaks at $p=0.5$, which favours evenly matched opponents. The normal approximation can be poor near the endpoints.
 
-### Hvor mye evidens gir seks åpningspar?
+### How much evidence do six opening pairs provide?
 
-Under en nullhypotese med uavhengige avgjorte par og like sannsynlige retninger er sannsynligheten for seks parseire av seks $2^{-6}=0.015625$. Tosidig fortegnstest gir 0,03125. To parseire av to gir tosidig 0,5. Den andre testen har svært lav oppløsning. Åpningene er ikke trukket tilfeldig fra en definert populasjon.
+Under a null model of independent decisive pairs with equally likely directions, the chance that Q1 wins all six pairs is $2^{-6}=0.015625$. A two-sided sign test gives 0.03125. Two wins in two pairs give 0.5, illustrating the limited resolution of the smaller experiment. Neither experiment sampled randomly from a defined population of openings.
 
-[statistikk.py](statistikk.py) trekker hele åpningspar i bootstrap. Når alle par har identisk poengandel, blir alle bootstraputvalg like. Et slikt intervall fanger ikke usikkerheten om nye åpninger.
+[The analysis script](statistikk.py) resamples whole opening pairs. When every pair has the same score, all bootstrap replicates are identical. Such an interval cannot capture uncertainty about unseen openings.
 
-### Bayesiansk regneeksempel ved full score
+### A Bayesian example with a perfect score
 
-Under den forenklede Bernoulli-modellen gir en uniform $\mathrm{Beta}(1,1)$-prior og likelihood $p^W(1-p)^L$ en posterior
+Under the simplified Bernoulli model, a uniform $\mathrm{Beta}(1,1)$ prior and likelihood $p^W(1-p)^L$ yield
 
 $$
 p\mid W,L\sim\mathrm{Beta}(W+1,L+1),\qquad
-\mathbb E[p\mid W,L]=\frac{W+1}{W+L+2}.
+\mathbb{E}[p\mid W,L]=\frac{W+1}{W+L+2}.
 $$
 
-Ved 12 seire er forventningen $13/14$. Transformert gir det omtrent 446 Elo. For $\mathrm{Beta}(13,1)$ er fordelingsfunksjonen $p^{13}$, så intervallet for $p$ går fra $0.025^{1/13}$ til $0.975^{1/13}$. Transformasjon av endepunktene gir omtrent 194 til 1 084 Elo. Dette illustrerer hvor bredt intervallet blir under modellantagelsene. Det er ingen ekstern rating av Fjord.
+After 12 wins the posterior mean score is $13/14$. Transforming it gives about 446 Elo. The cumulative distribution function of $\mathrm{Beta}(13,1)$ is $p^{13}$, so the central 95% interval runs from $0.025^{1/13}$ to $0.975^{1/13}$. Transforming the endpoints gives approximately 194 to 1,084 Elo. This wide interval illustrates uncertainty under the assumed model. It does not establish an external rating for Fjord.
 
-Log-odds er ikke lineær. Skriver vi $\psi$ for den logaritmiske deriverte av gammafunksjonen, er posteriorgjennomsnittet av ratingforskjellen
+Log-odds are nonlinear. Writing $\psi$ for the logarithmic derivative of the gamma function, the posterior mean of the rating difference itself is
 
 $$
-\mathbb E[\Delta\mid W,L]=\frac{400}{\ln10}[\psi(W+1)-\psi(L+1)].
+\mathbb{E}[\Delta\mid W,L]=\frac{400}{\ln10}[\psi(W+1)-\psi(L+1)].
 $$
 
-Det følger ved å derivere logaritmen til beta-integralet med hensyn på de to formparameterne og trekke fra. For 12–0 gir dette omtrent 539 Elo. Forskjellen fra 446 viser at forventning og transformasjon vanligvis ikke kan bytte rekkefølge.
+This follows by differentiating the logarithm of the beta integral with respect to both shape parameters and subtracting. For 12 wins and no losses, the result is about 539 Elo. The difference from 446 illustrates why transforming a mean and averaging a transformation give different answers.
 
-## Kodekart og begrensninger
+## Code map and limitations
 
-| Arbeid | Inngang |
+| Topic | Implementation |
 |---|---|
-| Matt, grunnmodeller og CNN | [01](notebooks/Sjakk_01.ipynb) · [CNN](notebooks/Sjakk_CNN_Colab.ipynb) · [NumPy](grunnlag.py) |
-| Hybridmodell, ResNet, lærersignal | [29](notebooks/Sjakk_29_Hybrid.ipynb) · [31](notebooks/Sjakk_31_ResNet.ipynb) · [32](notebooks/Sjakk_32_Stockfish.ipynb) |
-| Trekkvalg, søk og gjenbruk | [33–34](notebooks/Sjakk_34_Trekkvalg.ipynb) · [35](notebooks/Sjakk_35_AlphaBeta.ipynb) · [36](notebooks/Sjakk_36_Transposisjoner.ipynb) |
-| Taktikk og tidsstyring | [37](notebooks/Sjakk_37_Quiescence.ipynb) · [38](notebooks/Sjakk_38_Iterativ_fordypning.ipynb) |
-| UCI og spill | [39 UCI](notebooks/Sjakk_39_UCI.ipynb) · [39 med felt](notebooks/Sjakk_39_Spill.ipynb) · [terminal](spill.py) |
-| Måling | [40](notebooks/Sjakk_40_Turnering.ipynb) · [råresultater](resultater/) · [eldre kjøringer](eksperimenter/) |
-| Kontroll | [enhetstester](test_fjord.py) · [arbeidsflyt](.github/workflows/test.yml) |
+| Checkmate, baseline models and CNN | [01](notebooks/Sjakk_01.ipynb) · [CNN](notebooks/Sjakk_CNN_Colab.ipynb) · [NumPy](grunnlag.py) |
+| Hybrid model, ResNet and teacher scores | [29](notebooks/Sjakk_29_Hybrid.ipynb) · [31](notebooks/Sjakk_31_ResNet.ipynb) · [32](notebooks/Sjakk_32_Stockfish.ipynb) |
+| Move selection, search and caching | [33–34](notebooks/Sjakk_34_Trekkvalg.ipynb) · [35](notebooks/Sjakk_35_AlphaBeta.ipynb) · [36](notebooks/Sjakk_36_Transposisjoner.ipynb) |
+| Tactics and time management | [37](notebooks/Sjakk_37_Quiescence.ipynb) · [38](notebooks/Sjakk_38_Iterativ_fordypning.ipynb) |
+| UCI and interactive play | [39 UCI](notebooks/Sjakk_39_UCI.ipynb) · [39 with controls](notebooks/Sjakk_39_Spill.ipynb) · [Terminal](spill.py) |
+| Experiments | [40](notebooks/Sjakk_40_Turnering.ipynb) · [Results](resultater/) · [Earlier runs](eksperimenter/) |
+| Verification | [Tests](test_fjord.py) · [CI workflow](.github/workflows/test.yml) |
 
-**UCI.** Kjør `python fjord.py` som en egen prosess. Klienten skriver `uci`, `isready`, `position startpos moves e2e4` og `go movetime 500` på hver sin linje. Motoren svarer med blant annet `uciok`, `readyok` og `bestmove`. Trekk sendes i koordinatformat. `flush=True` tømmer utbufferen. Hovedtråden kan motta `stop` mens søketråden arbeider på en brettkopi. Et delt `Event` signaliserer avbrudd, og `join` venter til arbeidet er avsluttet.
+**UCI.** Start `python fjord.py` as a separate process. Write `uci`, `isready`, `position startpos moves e2e4` and `go movetime 500` on separate lines. Watch for `uciok`, `readyok` and `bestmove`. Moves use coordinate notation. The engine flushes its output so the client can read replies immediately. The main thread can receive `stop` while a worker searches a board copy. A shared `Event` signals cancellation and `join` waits for cleanup.
 
-**Avgrensning.** Den tidsstyrte motoren bruker Q1 og iterativ fordypning. Transposisjonstabellen er et separat forsøk. Fjord håndterer automatisk remis, men krever ikke remis ved tre repetisjoner eller 50 trekk. Pondering og Chess960 er ikke implementert. Se [brukerveiledningen](docs/BRUK.md) for hvordan du prøver andre vekter og gjentar forsøkene.
-
+**Scope.** Timed play uses Q1 and iterative deepening. The transposition table is a separate experiment. Fjord handles automatic draws but does not claim draws by threefold repetition or the 50-move rule. Pondering and Chess960 are unsupported. See the [usage guide](docs/USAGE.md) to load different weights or repeat the experiments.
