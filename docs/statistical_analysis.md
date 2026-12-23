@@ -12,7 +12,7 @@ Let $D_g$ be the mean squared error of A minus that of B in game $g$. Draw $G$ e
 
 $$
 P(g\text{ omitted})=(1-1/G)^G\to e^{-1},\qquad
-\mathrm{Var}^*(\bar D^*)=\frac{1}{G^2}\sum_g(D_g-\bar D)^2.
+\mathrm{Var}^{\ast}(\bar D^{\ast})=\frac{1}{G^2}\sum_g(D_g-\bar D)^2.
 $$
 
 On average, about 63.2% of the games appear at least once in a large bootstrap sample. With independent games and finite variance, standard error scales as $1/\sqrt G$. Reducing uncertainty tenfold requires roughly a hundred times as many games.
