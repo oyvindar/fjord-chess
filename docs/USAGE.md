@@ -40,6 +40,18 @@ python spill.py
 
 In other commands use your environment's Python executable. Play Black with `python spill.py --svart --tid 2`. The terminal board always faces White. Type `angre` to undo or `stopp` to end the game and save a PGN.
 
+## Command reference
+
+| Task | Command |
+|---|---|
+| Run the NumPy exercises | `python grunnlag.py` |
+| Start the UCI engine | `python fjord.py` |
+| Smoke-test training | `python tren.py --prove` |
+| Train both models | `python tren.py --epoker 8` |
+| Play six opening pairs | `python turnering.py --par 6 --dybde 1` |
+| Allow 250 ms per move | `python turnering.py --par 12 --tid 0.25` |
+| Analyse recorded games | `python statistikk.py resultater/dybde1/partier.csv` |
+
 ## Train and evaluate
 
 Keep the ZIP file in [modeller](../modeller/) under its original name. It contains the training data, configuration, validation predictions and two model checkpoints. The default engine loads sf.pt.
