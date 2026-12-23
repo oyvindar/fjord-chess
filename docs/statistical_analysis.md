@@ -24,8 +24,8 @@ On average, about 63.2% of the games appear at least once in a large bootstrap s
 As a modelling exercise, assume $T_k=Cb^k\exp(\varepsilon_k)$ with independent zero-mean Gaussian noise of variance $\sigma^2$ on the log scale. Then $y_k=\log T_k=x_k^\top\beta+\varepsilon_k$, where $x_k=(1,k)^\top$ and $\beta=(\log C,\log b)^\top$. Apply the [least-squares estimator](mathematics.md#when-can-we-solve-for-the-weights-directly) to the log times.
 
 $$
-\mathbb{E}[T_*]=e^{x_*^\top\beta+\sigma^2/2},\qquad
-P(T_*\le R)=\Phi\left(\frac{\log R-x_*^\top\beta}{\sigma}\right).
+\mathbb{E}[T_\ast]=e^{x_*^\top\beta+\sigma^2/2},\qquad
+P(T_\ast\le R)=\Phi\left(\frac{\log R-x_*^\top\beta}{\sigma}\right).
 $$
 
 With known parameters, a 95% chance of finishing requires $R\geq\exp(x_*^\top\beta+1.645\sigma)$. With $n>2$ observations, a fixed design and estimated residual standard deviation $s$, the one-sided 95% prediction limit is
