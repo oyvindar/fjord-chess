@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+.vscode/
+.DS_Store
+Thumbs.db
+/trening_*/
+/fjord40_*
+/fjord_direkte.*
+/fjord39.py
+/parti_*.pgn
+.env
