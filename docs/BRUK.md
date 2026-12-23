@@ -4,7 +4,7 @@
 Åpne **Fjord_Spill.ipynb** i Google Colab og kjør alle cellene. Vektene er innebygd. Velg Ditt trekk, skriv e2e4 og trykk Spill trekk. Bruk reservefeltet i del 4 hvis widgetene mangler. Velg farge og sekunder før du trykker Nytt parti. Last ned PGN fra filmappen før Colab-økten avsluttes.
 
 ## Lokal start på Windows
-Pakk ut hele ZIP-filen. Åpne PowerShell i mappen Fjord, der du finner denne filen. Bruk gjerne Python 3.12. Første installasjon krever internett og plass til PyTorch. Spill, turnering og trening på lagrede data fungerer deretter lokalt.
+Pakk ut hele ZIP-filen. Åpne PowerShell i mappen fjord-chess, der du finner denne filen. Bruk gjerne Python 3.12. Første installasjon krever internett og plass til PyTorch. Spill, turnering og trening på lagrede data fungerer deretter lokalt.
 
 ```powershell
 py -3.12 -m venv .venv
