@@ -8,8 +8,8 @@
 
 The games come from the [January 2013 Lichess archive](https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst). [Notebook 32](../notebooks/Sjakk_32_Stockfish.ipynb) samples positions and records evaluations from White's perspective. See the [configuration](../resultater/oppsett.json) and [training history](../resultater/historikk.csv).
 
-- **Game outcome.** $Y$ is −1 for a Black win, 0 for a draw and 1 for a White win. Its expectation is the probability of a White win minus the probability of a Black win.
-- **Teacher score.** Stockfish 16 searches with a budget of 5,000 nodes per position. For a centipawn score $u$ the target is $\tanh(u/400)$. Mate scores use the sign of the reported mate distance. This scale is independent of the Elo formula.
+- **Game outcome.** $`Y`$ is −1 for a Black win, 0 for a draw and 1 for a White win. Its expectation is the probability of a White win minus the probability of a Black win.
+- **Teacher score.** Stockfish 16 searches with a budget of 5,000 nodes per position. For a centipawn score $`u`$ the target is $`\tanh(u/400)`$. Mate scores use the sign of the reported mate distance. This scale is independent of the Elo formula.
 - **Data split.** Splitting by game keeps neighbouring positions with the same outcome together. The archive contains 80,000 training positions and 10,000 validation positions. We used the validation set during development, so it cannot serve as a final holdout.
 
 Both runs share the initial weights and batch order. AdamW uses a learning rate of 0.001, weight decay of 0.0001 and a batch size of 256 in the full run. The table reports the last of eight epochs.
