@@ -341,7 +341,7 @@ def main():
             worker = None
         if cmd == "uci":
             send("id name Fjord 0.1")
-            send("id author Son")
+            send("id author Øyvind")
             send("uciok")
         elif cmd == "isready":
             send("readyok")
